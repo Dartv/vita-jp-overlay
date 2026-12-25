@@ -81,7 +81,7 @@ static void on_frame(const GameFb *fb)
         g.capture_result = capture_copy(fb->base, fb->pitch, fb->fmt, fb->w, fb->h);
         g.capture_state = CAPTURE_COPIED;
         ksceKernelSetEventFlag(g.ievf, IEV_CAPTURED);
-        klog("capture %ux%u fmt %08X in %d us -> %d", g.crop_w, g.crop_h, fb->fmt,
+        klog("capture %ux%u fmt %08X in %d us -> 0x%08X", g.crop_w, g.crop_h, fb->fmt,
              (int)(ksceKernelGetSystemTimeWide() - t0), g.capture_result);
     }
     __sync_lock_release(&frame_busy);

@@ -11,6 +11,7 @@
 
 #include "../include/vjo_api.h"
 #include "foreground.h" /* IEV_* */
+#include "rawbuf.h"
 #include "scene.h"
 #include "triggers.h"   /* TRIG_* */
 
@@ -21,6 +22,7 @@
 
 #define VJO_MAX_W 960
 #define VJO_MAX_H 544
+#define RAW_SIZE_FULL (VJO_MAX_W * VJO_MAX_H * RAW_BPP) /* a full screen; whole 4 KiB pages */
 #define VJO_CHECK_EVERY_FRAMES 8 /* a region signature every 8th game frame */
 
 typedef struct {
@@ -42,14 +44,14 @@ typedef struct {
 
     /* per-game capture buffer (see buffers.c) */
     SceUID mem_uid;
-    uint8_t *raw;           /* A8B8G8R8, crop_h rows of raw_stride bytes */
-    volatile int alloc_status;
+    uint8_t *raw;           /* RGB565 (rawbuf.h), crop_h rows of crop_w pixels; NULL = none */
+    uint32_t raw_cap;       /* its size in bytes */
 
     /* capture */
     volatile int capture_state; /* CAPTURE_*, claimed with __sync CAS */
     int capture_result;
-    uint32_t crop_w, crop_h;   /* captured pixels */
-    uint32_t raw_stride;       /* bytes per row in raw */
+    uint32_t crop_w, crop_h;   /* captured pixels, as reduced to fit raw */
+    uint32_t raw_stride;       /* bytes per row from vjoReadRaw (A8B8G8R8) */
     SceneSig capture_sig;      /* of the captured region (not for capture_full) */
     uint32_t capture_scene;    /* scene of the captured pixels, 0 = unknown */
     int64_t capture_copy_us;   /* when the copy started (display.c) */
@@ -93,12 +95,13 @@ static inline int capture_claim(void)
 int klog_read(char *dst, int len);
 
 /* buffers.c */
-int buffers_alloc(void);
+void buffers_reserve(uint32_t need);
 void buffers_free(void);
 
 /* capture.c */
 void capture_compute_crop(uint32_t fb_w, uint32_t fb_h, uint32_t *x, uint32_t *y, uint32_t *w,
                           uint32_t *h);
+uint32_t capture_need(int full);
 int capture_copy(uintptr_t base, uint32_t pitch, uint32_t fmt, uint32_t w, uint32_t h);
 int region_sig_hook(uintptr_t base, uint32_t pitch, uint32_t fmt, uint32_t w, uint32_t h, SceneSig *out);
 

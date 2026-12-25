@@ -101,15 +101,36 @@ static int fmt_supported(uint32_t fmt)
     return fmt == FMT_A8B8G8R8 || fmt == FMT_A2B10G10R10 || fmt == FMT_BGRA5551;
 }
 
+/* What a capture takes of a w x h frame: the region, or the whole frame. */
+static void capture_rect(int full, uint32_t w, uint32_t h, uint32_t *x, uint32_t *y, uint32_t *cw, uint32_t *ch)
+{
+    if (!full) {
+        capture_compute_crop(w, h, x, y, cw, ch);
+        return;
+    }
+    *x = *y = 0;
+    *cw = w > VJO_MAX_W ? VJO_MAX_W : w;
+    *ch = h > VJO_MAX_H ? VJO_MAX_H : h;
+}
+
+/* Buffer bytes for a capture of the game's frames at full resolution. */
+uint32_t capture_need(int full)
+{
+    uint32_t x, y, cw, ch;
+    capture_rect(full, g.fb_w, g.fb_h, &x, &y, &cw, &ch);
+    return cw && ch ? cw * ch * RAW_BPP : RAW_SIZE_FULL; /* no frame seen yet */
+}
+
 /* Copies the region (or, for a VJO_CAPTURE_FULL request, the whole frame)
- * of a game frame into g.raw (A8B8G8R8, raw_stride bytes per row), and the
- * region's signature into g.capture_sig. Game context only (display or pad
- * hook, display.c). */
+ * of a game frame into g.raw, reduced if it does not fit, and the region's
+ * signature (always of the full resolution, as region_sig_hook's) into
+ * g.capture_sig. Game context only (display or pad hook, display.c). */
 int capture_copy(uintptr_t base, uint32_t pitch, uint32_t fmt, uint32_t w, uint32_t h)
 {
     static SceneAcc acc;
-    static uint8_t tmp[VJO_MAX_W * 4];
-    uint32_t x, y, cw, ch, bpp, stride;
+    static uint8_t row_buf[VJO_MAX_W * 4], tmp[VJO_MAX_W * 4];
+    uint32_t x, y, cw, ch, bpp, step, next_out = 0;
+    uint16_t *dst = (uint16_t *)g.raw;
     int full = g.capture_full;
 
     if (!g.raw)
@@ -117,24 +138,35 @@ int capture_copy(uintptr_t base, uint32_t pitch, uint32_t fmt, uint32_t w, uint3
     if (!fmt_supported(fmt))
         return VJO_ERR_FORMAT;
     bpp = fmt_bpp(fmt);
-    if (full) {
-        x = y = 0;
-        cw = w > VJO_MAX_W ? VJO_MAX_W : w;
-        ch = h > VJO_MAX_H ? VJO_MAX_H : h;
-    } else {
-        capture_compute_crop(w, h, &x, &y, &cw, &ch);
-        scene_acc_begin(&acc, &g.capture_sig, cw, ch);
-    }
-    g.crop_w = cw;
-    g.crop_h = ch;
-    stride = g.raw_stride = cw * 4;
+    capture_rect(full, w, h, &x, &y, &cw, &ch);
+    if (!cw || !ch)
+        return VJO_ERR_FORMAT;
 
+    step = raw_step(cw, ch, g.raw_cap);
+    if (!step)
+        return VJO_ERR_NO_MEMORY;
+    g.crop_w = raw_len(cw, step);
+    g.crop_h = raw_len(ch, step);
+    g.raw_stride = g.crop_w * 4;
+    if (!full && step > RAW_MAX_OCR_STEP)
+        return VJO_ERR_NO_MEMORY;
+
+    if (!full)
+        scene_acc_begin(&acc, &g.capture_sig, cw, ch);
     for (uint32_t row = 0; row < ch; row++) {
-        uint8_t *dst = g.raw + row * stride;
-        if (read_row(dst, tmp, base + ((y + row) * pitch + x) * bpp, cw, fmt) < 0)
+        int want_sig = !full && row == scene_acc_next_row(&acc);
+        int want_out = row == next_out;
+        if (!want_sig && !want_out)
+            continue;
+        if (read_row(row_buf, tmp, base + ((y + row) * pitch + x) * bpp, cw, fmt) < 0)
             return VJO_ERR_COPY;
-        if (!full)
-            scene_acc_row(&acc, row, (const uint32_t *)dst);
+        if (want_sig)
+            scene_acc_row(&acc, row, (const uint32_t *)row_buf);
+        if (want_out) {
+            raw_pack_row(dst, (const uint32_t *)row_buf, cw, step);
+            dst += g.crop_w;
+            next_out += step;
+        }
     }
     return 0;
 }
