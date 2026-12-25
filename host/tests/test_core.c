@@ -17,6 +17,7 @@
 #include "lens.h"
 #include "styled.h"
 #include "pb.h"
+#include "rawbuf.h"
 #include "regions.h"
 #include "render.h"
 #include "replay.h"
@@ -1336,6 +1337,58 @@ static void test_capture_err_text(void)
     setup();
     err.rc = VJO_E_SOURCE;
     TEST_CHECK(!strcmp(vjo_err_text(&A, VJO_STAGE_OCR, &err), "Screen capture failed"));
+    err.rc = VJO_E_CAPTURE_OOM;
+    TEST_CHECK(!strncmp(vjo_err_text(&A, VJO_STAGE_OCR, &err), "Not enough memory to capture the screen", 39));
+}
+
+/* kernel/rawbuf.c */
+static void test_raw_step(void)
+{
+    static const struct {
+        uint32_t w, h, kib, step;
+    } t[] = {
+        {960, 544, 1020, 1}, {960, 544, 512, 2}, {960, 544, 256, 2}, {960, 544, 128, 3},
+        {960, 273, 512, 1},  {960, 274, 512, 2}, /* the last height that fits, and one more */
+        {900, 120, 256, 1},  {900, 120, 128, 2}, {32, 32, 128, 1},
+    };
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        uint32_t step = raw_step(t[i].w, t[i].h, t[i].kib * 1024);
+        TEST_CHECK(step == t[i].step);
+        TEST_MSG("%ux%u in %u KiB: step %u, expected %u", t[i].w, t[i].h, t[i].kib, step, t[i].step);
+    }
+    TEST_CHECK(raw_step(960, 544, 0) == 0); /* no buffer */
+    TEST_CHECK(raw_step(3, 3, RAW_BPP) == 3); /* one pixel */
+}
+
+static void test_raw_pixels(void)
+{
+    static const uint32_t px[7] = {0xFFFFFFFFu, 0x00000000u, 0x000000FFu, 0x0000FF00u, 0x00FF0000u, 0x12345678u, 0xFF808080u};
+    uint16_t raw[8];
+    uint32_t out[8];
+
+    raw_pack_row(raw, px, 7, 1);
+    TEST_CHECK(raw[0] == 0xFFFF && raw[1] == 0 && raw[2] == 0xF800 && raw[3] == 0x07E0 && raw[4] == 0x001F);
+    raw_unpack_row(out, raw, 7);
+    for (int i = 0; i < 5; i++) /* full and zero channels are exact, alpha is opaque */
+        TEST_CHECK(out[i] == (px[i] | 0xFF000000u));
+    for (int i = 5; i < 7; i++)
+        for (int s = 0; s < 24; s += 8) {
+            int d = (int)(out[i] >> s & 0xFF) - (int)(px[i] >> s & 0xFF);
+            TEST_CHECK(d >= -7 && d <= 7);
+        }
+
+    /* Every step-th pixel, and not one more than raw_len. */
+    for (uint32_t step = 1; step <= 8; step++) {
+        uint32_t n = raw_len(7, step);
+        memset(raw, 0xA5, sizeof(raw));
+        raw_pack_row(raw, px, 7, step);
+        TEST_CHECK(raw[n] == 0xA5A5);
+        for (uint32_t i = 0; i < n; i++) {
+            uint16_t one;
+            raw_pack_row(&one, &px[i * step], 1, 1);
+            TEST_CHECK(raw[i] == one);
+        }
+    }
 }
 
 /* kernel/triggers.c (pad masks as SCE_CTRL_*) */
@@ -2296,6 +2349,8 @@ TEST_LIST = {
     {"foreground", test_foreground},
     {"kernel_error_codes", test_kernel_error_codes},
     {"capture_err_text", test_capture_err_text},
+    {"raw_step", test_raw_step},
+    {"raw_pixels", test_raw_pixels},
     {"trigger_edges", test_trigger_edges},
     {"trigger_filter", test_trigger_filter},
     {"scene_grid", test_scene_grid},

@@ -32,6 +32,7 @@ enum {
     VJO_E_NOT_FOUND = -110, /* no AnkiConnect found on the network */
     VJO_E_ANKI_DUPLICATE = -111, /* AnkiConnect: the note is already in the deck */
     VJO_E_CANCELLED = -112, /* the platform's requests were cancelled */
+    VJO_E_CAPTURE_OOM = -113, /* no kernel memory for the screen capture */
 };
 
 #endif

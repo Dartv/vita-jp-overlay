@@ -32,20 +32,14 @@ enum VjoTrigger {
 #define VJO_EV_REGION_QUIET  0x40u /* the region became quiet (VjoState.quiet) */
 #define VJO_EV_ALL           0x7Fu
 
-/* VjoState.alloc_status */
-#define VJO_ALLOC_NONE 0  /* no game running */
-#define VJO_ALLOC_OK   1
-#define VJO_ALLOC_FAIL 2  /* not enough memory for capture buffers */
-
 typedef struct {
     uint32_t size;          /* sizeof(VjoState), set by caller */
     int32_t game_pid;
     uint32_t fb_width, fb_height, fb_pitch, fb_pixelformat;
     uint32_t scene;         /* the screen in the region: a new number per change (animation aside), 0 = none yet */
     uint32_t stable;        /* 1 if the scene has settled */
-    uint32_t alloc_status;
     int32_t capture_result; /* 0 ok (rows readable via vjoReadRaw), <0 error code */
-    uint32_t width, height; /* captured region size in pixels */
+    uint32_t width, height; /* captured pixels: the region, reduced if memory is short */
     uint32_t capture_scene; /* scene of the captured pixels; 0 = unknown (or VJO_CAPTURE_FULL) */
     uint32_t raw_stride;    /* bytes per raw row (A8B8G8R8) */
     uint32_t done_seq;      /* sequence number of the last finished capture */

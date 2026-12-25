@@ -45,7 +45,7 @@ int vjo_capture_jpeg(VjoArena *a, uint32_t flags, int quality, VjoBuf *out, VjoS
     seq = vjoRequestCapture(flags);
     if (seq < 0) {
         vjo_log("capture request failed 0x%08X", (unsigned)seq);
-        rc = seq == VJO_ERR_NO_MEMORY ? VJO_E_OOM : VJO_E_SOURCE;
+        rc = seq == VJO_ERR_NO_MEMORY ? VJO_E_CAPTURE_OOM : VJO_E_SOURCE;
         goto out;
     }
     /* CAPTURE_DONE may be left over from an earlier capture: the sequence
@@ -66,7 +66,7 @@ int vjo_capture_jpeg(VjoArena *a, uint32_t flags, int quality, VjoBuf *out, VjoS
     }
     if (st->capture_result != 0) {
         vjo_log("capture failed 0x%08X", (unsigned)st->capture_result);
-        rc = st->capture_result == VJO_ERR_NO_MEMORY ? VJO_E_OOM : VJO_E_SOURCE;
+        rc = st->capture_result == VJO_ERR_NO_MEMORY ? VJO_E_CAPTURE_OOM : VJO_E_SOURCE;
         goto out;
     }
     t0 = now_us();

@@ -435,10 +435,6 @@ static void open_overlay(void)
     }
     st.size = sizeof(st);
     vjoGetState(&st);
-    if (st.alloc_status == VJO_ALLOC_FAIL) {
-        view_publish(1, NULL, "Not enough memory to capture the screen", 1);
-        return;
-    }
     if (claim_cache_for(&st)) { /* a background job's, or the subtitles' */
         vjo_log("open: background result");
         view_show_cache();
@@ -645,10 +641,6 @@ static void set_subtitles(int on)
     apply_config(); /* settings are re-read, as when the overlay opens */
     st.size = sizeof(st);
     vjoGetState(&st);
-    if (st.alloc_status == VJO_ALLOC_FAIL) {
-        vjo_strip_show("Not enough memory to capture the screen", VJO_STRIP_ERROR, 0);
-        return;
-    }
     if (!job_running && d && d->sentence && shows_screen(cache_scene, cache_seq, &st)) {
         vjo_strip_show(d->sentence, VJO_STRIP_SENTENCE, 0);
         if (cache_ok)

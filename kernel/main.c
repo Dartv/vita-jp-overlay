@@ -67,7 +67,7 @@ static void change_detection(void)
 static void finish_capture(void)
 {
     VJO_LOCK();
-    if (g.alloc_status != VJO_ALLOC_OK || !g.raw) {
+    if (!g.raw) {
         /* The game exited (buffers freed) between the copy and now. */
         if (g.capture_result == 0)
             g.capture_result = VJO_ERR_NO_GAME;
@@ -181,7 +181,8 @@ static int worker(SceSize args, void *argp)
         /* Buffers only for processes the shell confirmed as games. */
         if ((bits & IEV_ACTIVATE) && g.game_pid > 0 && g.game_active) {
             VJO_LOCK();
-            buffers_alloc();
+            if (!g.raw)
+                buffers_reserve(RAW_SIZE_FULL);
             reset_change_detection();
             VJO_UNLOCK();
         }
@@ -298,7 +299,6 @@ int vjoGetState(VjoState *out)
         s.region_scene = scene_match_since(&g.tracker, &g.capture_sig, g.region_us);
     }
     VJO_UNLOCK();
-    s.alloc_status = g.alloc_status;
     s.capture_result = g.capture_result;
     s.width = g.crop_w;
     s.height = g.crop_h;
@@ -392,32 +392,37 @@ int vjoRequestCapture(uint32_t flags)
         return VJO_ERR_PERM;
     if (g.game_pid <= 0 || !g.game_active)
         return VJO_ERR_NO_GAME;
-    if (g.alloc_status != VJO_ALLOC_OK)
-        return VJO_ERR_NO_MEMORY;
     ENTER_SYSCALL(state);
     VJO_LOCK();
     if (g.capture_state != CAPTURE_IDLE) {
         ret = VJO_ERR_BUSY;
     } else {
-        g.capture_seq = (g.capture_seq + 1) & 0x7FFFFFFF;
-        if (!g.capture_seq)
-            g.capture_seq = 1;
-        ret = (int)g.capture_seq;
         g.raw_valid = 0;
         g.capture_full = (flags & VJO_CAPTURE_FULL) != 0;
-        if (!g.capture_full)
-            g.region_seq = 0; /* capture_sig gets rewritten */
-        g.capture_requested_us = ksceKernelGetSystemTimeWide();
-        g.capture_state = CAPTURE_PENDING;
+        buffers_reserve(capture_need(g.capture_full));
+        if (!g.raw) {
+            ret = VJO_ERR_NO_MEMORY;
+        } else {
+            g.capture_seq = (g.capture_seq + 1) & 0x7FFFFFFF;
+            if (!g.capture_seq)
+                g.capture_seq = 1;
+            ret = (int)g.capture_seq;
+            if (!g.capture_full)
+                g.region_seq = 0; /* capture_sig gets rewritten */
+            g.capture_requested_us = ksceKernelGetSystemTimeWide();
+            g.capture_state = CAPTURE_PENDING;
+        }
     }
     VJO_UNLOCK();
     EXIT_SYSCALL(state);
     return ret;
 }
 
-/* Rows [row, row + n) of the last capture, raw_stride bytes each. */
+/* Rows [row, row + n) of the last capture as A8B8G8R8, raw_stride bytes
+ * each. */
 int vjoReadRaw(uint32_t row, uint32_t n, void *dst)
 {
+    static uint32_t abgr[VJO_MAX_W]; /* under the lock */
     uint32_t state;
     if (!caller_ok())
         return VJO_ERR_PERM;
@@ -425,12 +430,20 @@ int vjoReadRaw(uint32_t row, uint32_t n, void *dst)
     ENTER_SYSCALL(state);
     VJO_LOCK();
     if (g.capture_state != CAPTURE_IDLE || !g.raw_valid || !g.raw || row >= g.crop_h) {
-        ret = -1;
+        ret = VJO_ERR_COPY;
     } else {
-        uint32_t stride = g.raw_stride;
+        const uint16_t *src = (const uint16_t *)g.raw + row * g.crop_w;
+        uint8_t *out = (uint8_t *)dst;
         if (n > g.crop_h - row)
             n = g.crop_h - row;
-        ret = ksceKernelMemcpyKernelToUser(dst, g.raw + row * stride, n * stride) < 0 ? -1 : (int)n;
+        ret = (int)n;
+        for (uint32_t r = 0; r < n; r++, src += g.crop_w, out += g.raw_stride) {
+            raw_unpack_row(abgr, src, g.crop_w);
+            if (ksceKernelMemcpyKernelToUser(out, abgr, g.raw_stride) < 0) {
+                ret = VJO_ERR_COPY;
+                break;
+            }
+        }
     }
     VJO_UNLOCK();
     EXIT_SYSCALL(state);
