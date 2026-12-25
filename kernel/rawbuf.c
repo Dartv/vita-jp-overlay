@@ -11,12 +11,20 @@ uint32_t raw_step(uint32_t w, uint32_t h, uint32_t cap)
     return step;
 }
 
+static inline uint16_t rgb565(uint32_t p)
+{
+    return (uint16_t)((p & 0xF8u) << 8 | (p >> 5 & 0x7E0u) | (p >> 19 & 0x1Fu));
+}
+
 void raw_pack_row(uint16_t *dst, const uint32_t *abgr, uint32_t w, uint32_t step)
 {
-    for (uint32_t x = 0; x < w; x += step) {
-        uint32_t p = abgr[x];
-        *dst++ = (uint16_t)((p & 0xF8u) << 8 | (p >> 5 & 0x7E0u) | (p >> 19 & 0x1Fu));
+    if (step == 1) { /* nearly always; the compiler vectorizes this loop only */
+        for (uint32_t x = 0; x < w; x++)
+            dst[x] = rgb565(abgr[x]);
+        return;
     }
+    for (uint32_t x = 0; x < w; x += step)
+        *dst++ = rgb565(abgr[x]);
 }
 
 void raw_unpack_row(uint32_t *abgr, const uint16_t *src, uint32_t n)

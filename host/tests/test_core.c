@@ -1389,6 +1389,21 @@ static void test_raw_pixels(void)
             TEST_CHECK(raw[i] == one);
         }
     }
+
+    /* A row long enough for the vectorized loop, and its remainder. */
+    {
+        uint32_t row[43];
+        uint16_t packed[44];
+        for (uint32_t i = 0; i < 43; i++)
+            row[i] = i * 0x01234567u;
+        packed[43] = 0xA5A5;
+        raw_pack_row(packed, row, 43, 1);
+        TEST_CHECK(packed[43] == 0xA5A5);
+        for (uint32_t i = 0; i < 43; i++) {
+            uint32_t p = row[i];
+            TEST_CHECK(packed[i] == ((p & 0xFF) >> 3 << 11 | (p >> 8 & 0xFF) >> 2 << 5 | (p >> 16 & 0xFF) >> 3));
+        }
+    }
 }
 
 /* kernel/triggers.c (pad masks as SCE_CTRL_*) */
