@@ -44,7 +44,7 @@ int vjo_capture_jpeg(VjoArena *a, uint32_t flags, int quality, VjoBuf *out, VjoS
     sceKernelLockMutex(capture_lock, 1, NULL);
     seq = vjoRequestCapture(flags);
     if (seq < 0) {
-        vjo_log("capture request failed %d", seq);
+        vjo_log("capture request failed 0x%08X", (unsigned)seq);
         rc = seq == VJO_ERR_NO_MEMORY ? VJO_E_OOM : VJO_E_SOURCE;
         goto out;
     }
@@ -65,7 +65,7 @@ int vjo_capture_jpeg(VjoArena *a, uint32_t flags, int quality, VjoBuf *out, VjoS
         vjoWaitEvent(VJO_EV_CAPTURE_DONE, &bits, 100000);
     }
     if (st->capture_result != 0) {
-        vjo_log("capture failed %d", st->capture_result);
+        vjo_log("capture failed 0x%08X", (unsigned)st->capture_result);
         rc = st->capture_result == VJO_ERR_NO_MEMORY ? VJO_E_OOM : VJO_E_SOURCE;
         goto out;
     }

@@ -24,6 +24,7 @@
 #include "textfilter.h"
 #include "triggers.h"
 #include "utf.h"
+#include "vjo_api.h"
 
 static uint8_t g_mem[4u << 20];
 static VjoArena A;
@@ -1316,6 +1317,27 @@ static void test_fixtures(void)
     TEST_CHECK_(n > 0, "%d fixtures", n);
 }
 
+/* The syscall exit path clears bit 30 of a negative return value: a code
+ * with it set would reach the shell as another number. */
+static void test_kernel_error_codes(void)
+{
+    static const int32_t codes[] = {VJO_ERR_NO_GAME, VJO_ERR_NO_MEMORY, VJO_ERR_BUSY, VJO_ERR_TIMEOUT,
+                                    VJO_ERR_FORMAT,  VJO_ERR_ARG,       VJO_ERR_COPY, VJO_ERR_PERM};
+    for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+        TEST_CHECK(codes[i] < 0 && !((uint32_t)codes[i] & 0x40000000u));
+        TEST_MSG("code %zu: 0x%08X", i, (unsigned)codes[i]);
+    }
+}
+
+/* A failed capture is not reported as a Lens failure. */
+static void test_capture_err_text(void)
+{
+    VjoErr err = {0};
+    setup();
+    err.rc = VJO_E_SOURCE;
+    TEST_CHECK(!strcmp(vjo_err_text(&A, VJO_STAGE_OCR, &err), "Screen capture failed"));
+}
+
 /* kernel/triggers.c (pad masks as SCE_CTRL_*) */
 #define B_SELECT 0x1u
 #define B_L 0x100u
@@ -2272,6 +2294,8 @@ TEST_LIST = {
     {"entries", test_entries},
     {"entries_surrogates_and_trim", test_entries_surrogates_and_trim},
     {"foreground", test_foreground},
+    {"kernel_error_codes", test_kernel_error_codes},
+    {"capture_err_text", test_capture_err_text},
     {"trigger_edges", test_trigger_edges},
     {"trigger_filter", test_trigger_filter},
     {"scene_grid", test_scene_grid},

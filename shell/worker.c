@@ -908,7 +908,7 @@ int vjo_worker_start(void)
     }
     rc = vjoRegisterShell();
     if (rc < 0) {
-        vjo_log("kernel refused the shell registration %d: not starting", rc);
+        vjo_log("kernel refused the shell registration 0x%08X: not starting", (unsigned)rc);
         return -1;
     }
     view_lock = sceKernelCreateMutex("VjoView", 0, 0, NULL);

@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#define VJO_API_VERSION 9
+#define VJO_API_VERSION 10
 
 /* Normalized rectangle, 0..65535 on both axes. w == 0 means full screen. */
 typedef struct {
@@ -68,15 +68,17 @@ typedef struct {
 /* vjoRequestCapture flags */
 #define VJO_CAPTURE_FULL 0x1u /* the whole frame instead of the region (Anki screenshot) */
 
-/* Kernel capture error codes (VjoState.capture_result) */
-#define VJO_ERR_NO_GAME      (-1)
-#define VJO_ERR_NO_MEMORY    (-2)
-#define VJO_ERR_BUSY         (-3)
-#define VJO_ERR_TIMEOUT      (-4)
-#define VJO_ERR_FORMAT       (-5)
-#define VJO_ERR_ARG          (-6) /* bad argument */
-#define VJO_ERR_COPY         (-7)
-#define VJO_ERR_PERM         (-8) /* caller is not (or may not be) the registered shell */
+/* Kernel capture error codes (VjoState.capture_result and syscall returns).
+ * Bit 30 must be 0: the Vita syscall exit path clears bit 30 on negative
+ * return values (e.g. -2 / 0xFFFFFFFE arrives in userland as 0xBFFFFFFE). */
+#define VJO_ERR_NO_GAME      ((int32_t)0x80F00001u)
+#define VJO_ERR_NO_MEMORY    ((int32_t)0x80F00002u)
+#define VJO_ERR_BUSY         ((int32_t)0x80F00003u)
+#define VJO_ERR_TIMEOUT      ((int32_t)0x80F00004u)
+#define VJO_ERR_FORMAT       ((int32_t)0x80F00005u)
+#define VJO_ERR_ARG          ((int32_t)0x80F00006u) /* bad argument */
+#define VJO_ERR_COPY         ((int32_t)0x80F00007u)
+#define VJO_ERR_PERM         ((int32_t)0x80F00008u) /* caller is not (or may not be) the registered shell */
 
 /* vjoSetGameActive's mode for the foreground process. */
 enum VjoGameMode {

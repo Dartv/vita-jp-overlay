@@ -261,6 +261,9 @@ const char *vjo_err_text(VjoArena *a, int stage, const VjoErr *err)
     case VJO_E_OOM:
         vjo_buf_printf(&b, "%s failed: not enough memory", what);
         break;
+    case VJO_E_SOURCE:
+        vjo_buf_printf(&b, "Screen capture failed");
+        break;
     case VJO_E_TOO_LARGE:
         vjo_buf_printf(&b, "%s failed: response too large", what);
         break;
